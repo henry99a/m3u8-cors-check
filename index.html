@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M3U8 CORS 检测工具</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, system-ui, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem; }
+h1 { font-size: 1.5rem; margin-bottom: 0.5rem; color: #f1f5f9; }
+.subtitle { color: #94a3b8; margin-bottom: 1.5rem; font-size: 0.875rem; }
+.card { background: #1e293b; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 720px; box-shadow: 0 4px 6px -1px rgba(0,0,0,.3); }
+.tabs { display: flex; gap: 0; margin-bottom: 1rem; background: #0f172a; border-radius: 8px; padding: 3px; }
+.tab { flex: 1; padding: 0.5rem; text-align: center; cursor: pointer; border-radius: 6px; font-size: 0.8125rem; color: #64748b; border: none; background: none; transition: all .15s; }
+.tab.active { background: #3b82f6; color: #fff; }
+.input-group { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+.input-group input { flex: 1; padding: 0.625rem 1rem; border: 1px solid #334155; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: 0.875rem; outline: none; }
+.input-group input:focus { border-color: #3b82f6; }
+.input-group textarea { flex: 1; padding: 0.625rem 1rem; border: 1px solid #334155; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: 0.8125rem; outline: none; resize: vertical; min-height: 120px; font-family: inherit; line-height: 1.5; }
+.input-group textarea:focus { border-color: #3b82f6; }
+.input-group button { padding: 0.625rem 1.25rem; background: #3b82f6; color: #fff; border: none; border-radius: 8px; cursor: pointer; font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
+.input-group button:hover { background: #2563eb; }
+.input-group button:disabled { opacity: 0.5; cursor: not-allowed; }
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+.url-hint { font-size: 0.75rem; color: #64748b; margin-bottom: 1rem; word-break: break-all; }
+.summary { display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.stat { flex: 1; min-width: 100px; background: #0f172a; border-radius: 8px; padding: 0.75rem; text-align: center; }
+.stat .num { font-size: 1.25rem; font-weight: 700; }
+.stat .label { font-size: 0.75rem; color: #94a3b8; margin-top: 2px; }
+.stat.ok .num { color: #22c55e; }
+.stat.blocked .num { color: #ef4444; }
+.stat.unknown .num { color: #eab308; }
+.segments { display: flex; flex-direction: column; gap: 4px; max-height: 400px; overflow-y: auto; }
+.segment { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; border-radius: 6px; font-size: 0.8125rem; }
+.segment.ok { background: rgba(34,197,94,.1); }
+.segment.blocked { background: rgba(239,68,68,.1); }
+.segment.pending { background: rgba(234,179,8,.1); }
+.segment .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.segment.ok .dot { background: #22c55e; }
+.segment.blocked .dot { background: #ef4444; }
+.segment.pending .dot { background: #eab308; }
+.segment .idx { color: #64748b; min-width: 2rem; }
+.segment .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segment .status { font-size: 0.75rem; font-weight: 500; }
+.segment.ok .status { color: #22c55e; }
+.segment.blocked .status { color: #ef4444; }
+.segment.pending .status { color: #eab308; }
+.segment .dur { color: #64748b; font-size: 0.75rem; }
+.empty-state { text-align: center; padding: 3rem 1rem; color: #475569; }
+.empty-state p { margin-top: 0.5rem; }
+.loading { text-align: center; padding: 2rem; color: #94a3b8; }
+.spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid #334155; border-top-color: #3b82f6; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+footer { margin-top: 2rem; font-size: 0.75rem; color: #475569; }
+a { color: #60a5fa; }
+a:visited { color: #a78bfa; }
+</style>
+</head>
+<body>
+<h1>M3U8 CORS 检测</h1>
+<p class="subtitle">检测 M3U8 视频分片是否被服务器禁止跨站访问</p>
+
+<div class="card">
+  <div class="tabs">
+    <button class="tab active" data-tab="url">URL 模式</button>
+    <button class="tab" data-tab="paste">粘贴内容</button>
+  </div>
+
+  <div class="tab-content active" id="tab-url">
+    <div class="input-group">
+      <input type="url" id="urlInput" placeholder="例如 https://example.com/playlist.m3u8" autocomplete="url">
+      <button id="startBtn">检测</button>
+    </div>
+  </div>
+
+  <div class="tab-content" id="tab-paste">
+    <div class="input-group" style="flex-direction:column">
+      <textarea id="m3u8Content" placeholder="在此粘贴 M3U8 文件内容..."></textarea>
+    </div>
+    <div class="input-group" style="margin-bottom:0.75rem">
+      <input type="url" id="baseUrlInput" placeholder="分片基础 URL（可选，用于解析相对路径）如 https://example.com/videos/">
+    </div>
+    <div class="input-group">
+      <button id="pasteBtn" style="width:100%">检测</button>
+    </div>
+  </div>
+
+  <div class="url-hint" id="urlHint"></div>
+  <div id="summary" class="summary" style="display:none"></div>
+  <div id="resultArea">
+    <div class="empty-state">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.5"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/><path d="M9 9h.01M15 9h.01M9 15a3.5 3.5 0 0 0 6 0"/></svg>
+      <p>输入 M3U8 地址或粘贴内容并点击检测</p>
+    </div>
+    <div class="loading" id="loadingIndicator" style="display:none">
+      <div class="spinner"></div>
+      <p style="margin-top:0.75rem" id="loadingText">正在获取 M3U8 索引...</p>
+    </div>
+    <div id="segmentsList" class="segments" style="display:none"></div>
+  </div>
+</div>
+
+<footer>
+  部署于 Cloudflare Pages &middot; <a href="https://github.com/anomalyco/m3u8-cors-check" target="_blank">GitHub</a>
+</footer>
+
+<script>
+const urlInput = document.getElementById('urlInput');
+const startBtn = document.getElementById('startBtn');
+const m3u8Content = document.getElementById('m3u8Content');
+const baseUrlInput = document.getElementById('baseUrlInput');
+const pasteBtn = document.getElementById('pasteBtn');
+const urlHint = document.getElementById('urlHint');
+const summary = document.getElementById('summary');
+const segmentsList = document.getElementById('segmentsList');
+const emptyState = document.querySelector('.empty-state');
+const loadingIndicator = document.getElementById('loadingIndicator');
+const loadingText = document.getElementById('loadingText');
+
+let cancelled = false;
+let currentMode = 'url';
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    currentMode = tab.dataset.tab;
+  });
+});
+
+startBtn.addEventListener('click', () => run());
+urlInput.addEventListener('keydown', e => { if (e.key === 'Enter') run(); });
+pasteBtn.addEventListener('click', () => run());
+m3u8Content.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.ctrlKey) run();
+});
+
+async function run() {
+  cancelled = false;
+  startBtn.disabled = true;
+  pasteBtn.disabled = true;
+  summary.style.display = 'none';
+  segmentsList.style.display = 'none';
+  emptyState.style.display = 'none';
+  loadingIndicator.style.display = 'block';
+  loadingText.textContent = '正在解析 M3U8...';
+  urlHint.textContent = '';
+
+  const result = [];
+  let segments, baseUrl;
+
+  try {
+    if (currentMode === 'url') {
+      let raw = urlInput.value.trim();
+      if (!raw) throw new Error('请输入 M3U8 地址');
+      if (!/^https?:\/\//i.test(raw)) raw = 'https://' + raw;
+      urlInput.value = raw;
+      loadingText.textContent = '正在获取 M3U8 索引...';
+      const indexResp = await fetch(raw, { mode: 'cors' });
+      if (!indexResp.ok) throw new Error(`HTTP ${indexResp.status} ${indexResp.statusText}`);
+      const text = await indexResp.text();
+      if (!text.includes('#EXTM3U')) throw new Error('非法的 M3U8 文件：缺少 #EXTM3U 头部');
+      baseUrl = raw.substring(0, raw.lastIndexOf('/') + 1);
+      segments = parseSegments(text.split(/\r?\n/), baseUrl);
+    } else {
+      const text = m3u8Content.value.trim();
+      if (!text) throw new Error('请粘贴 M3U8 内容');
+      if (!text.includes('#EXTM3U')) throw new Error('非法的 M3U8 内容：缺少 #EXTM3U 头部');
+      baseUrl = baseUrlInput.value.trim();
+      if (baseUrl && !baseUrl.endsWith('/')) baseUrl += '/';
+      segments = parseSegments(text.split(/\r?\n/), baseUrl || '');
+    }
+
+    if (segments.length === 0) throw new Error('未在 M3U8 中找到任何分片');
+
+    urlHint.textContent = `找到 ${segments.length} 个分片，开始逐片检测...`;
+    loadingText.textContent = '正在检测分片 CORS...';
+
+    const total = segments.length;
+    const concurrency = 6;
+    let ok = 0, blocked = 0;
+
+    for (let i = 0; i < total; i += concurrency) {
+      if (cancelled) break;
+      const batch = segments.slice(i, i + concurrency);
+      const checks = batch.map((seg, bi) => checkSegment(i + bi, seg));
+
+      if (i + concurrency < total) {
+        loadingText.textContent = `检测中... ${Math.min(i + concurrency, total)}/${total}`;
+      }
+
+      const batchResults = await Promise.all(checks);
+      for (const r of batchResults) {
+        if (r.cors === 'ok') ok++;
+        else if (r.cors === 'blocked') blocked++;
+        result.push(r);
+        renderSegment(r);
+      }
+    }
+
+    if (!cancelled) {
+      loadingIndicator.style.display = 'none';
+      summary.style.display = 'flex';
+      summary.innerHTML = `
+        <div class="stat ok"><div class="num">${ok}</div><div class="label">通过 (允许跨域)</div></div>
+        <div class="stat blocked"><div class="num">${blocked}</div><div class="label">被阻止 (禁止跨域)</div></div>
+        <div class="stat"><div class="num">${result.length}</div><div class="label">总检测数</div></div>
+      `;
+      if (currentMode === 'paste' && baseUrl) urlHint.textContent = baseUrl;
+    }
+  } catch (err) {
+    loadingIndicator.style.display = 'none';
+    segmentsList.style.display = 'block';
+    segmentsList.innerHTML = `<div class="segment blocked"><span class="dot"></span><span class="name">${err.message}</span></div>`;
+  } finally {
+    startBtn.disabled = false;
+    pasteBtn.disabled = false;
+  }
+}
+
+function parseSegments(lines, baseUrl) {
+  const segs = [];
+  let duration = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('#EXTINF:')) {
+      const m = trimmed.match(/#EXTINF:\s*([\d.]+)/);
+      if (m) duration = parseFloat(m[1]) || 0;
+    } else if (trimmed && !trimmed.startsWith('#')) {
+      const url = trimmed.startsWith('http') ? trimmed : baseUrl + trimmed;
+      segs.push({ url, duration, name: trimmed.split('/').pop() || trimmed });
+      duration = 0;
+    }
+  }
+  return segs;
+}
+
+async function checkSegment(index, seg) {
+  const entry = { index, name: seg.name, url: seg.url, duration: seg.duration, cors: 'pending', error: '' };
+  try {
+    const resp = await fetch(seg.url, { method: 'GET', mode: 'cors' });
+    if (resp.ok || resp.status === 206 || resp.status === 200) {
+      entry.cors = 'ok';
+    } else {
+      entry.cors = 'blocked';
+      entry.error = `HTTP ${resp.status}`;
+    }
+  } catch (e) {
+    if (e instanceof TypeError && e.message.includes('CORS')) {
+      entry.cors = 'blocked';
+      entry.error = 'CORS 被阻止';
+    } else if (e instanceof TypeError && e.message.includes('NetworkError')) {
+      entry.cors = 'blocked';
+      entry.error = '网络错误 (可能被 CORS 或 CSP 阻止)';
+    } else {
+      entry.cors = 'blocked';
+      entry.error = e.message;
+    }
+  }
+  return entry;
+}
+
+function renderSegment(entry) {
+  if (cancelled) return;
+  if (segmentsList.style.display === 'none') segmentsList.style.display = 'flex';
+  const div = document.createElement('div');
+  div.className = `segment ${entry.cors}`;
+  const statusText = entry.cors === 'ok' ? '允许跨域' : entry.cors === 'blocked' ? (entry.error || '禁止跨域') : '检测中';
+  const durStr = entry.duration ? `${entry.duration.toFixed(1)}s` : '';
+  div.innerHTML = `
+    <span class="dot"></span>
+    <span class="idx">#${entry.index + 1}</span>
+    <span class="name" title="${entry.url}">${entry.name}</span>
+    <span class="dur">${durStr}</span>
+    <span class="status">${statusText}</span>
+  `;
+  segmentsList.appendChild(div);
+}
+</script>
+</body>
+</html>
